@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult, DroppableProvided, DraggableProvided } from '@hello-pangea/dnd';
 import { Exercise, Phase, WorkoutPlan } from '../types/workout';
+import VideoModal from './VideoModal';
 
 interface WorkoutPlannerProps {
   phase: Phase;
@@ -112,6 +113,9 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [workoutA, setWorkoutA] = useState<WorkoutPlan>({ name: "Workout A", exercises: [] });
   const [workoutB, setWorkoutB] = useState<WorkoutPlan>({ name: "Workout B", exercises: [] });
+  const [isExperienced, setIsExperienced] = useState(false);
+  const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
+  const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
 
   const filteredExercises = exercises.filter(exercise => {
     const matchesCategory = selectedCategory === "All" || exercise.category === selectedCategory;
@@ -143,29 +147,80 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
     }
   };
 
+  const handleExerciseClick = (exercise: Exercise) => {
+    setSelectedExercise(exercise);
+    setIsVideoModalOpen(true);
+  };
+
+  const getTempoGuidelines = () => {
+    if (isExperienced) {
+      return phase.name === "Anatomical Adaptation" ? "3-1-3-1, 5-2-3-1" : "2-1-1-1";
+    }
+    return phase.name === "Anatomical Adaptation" ? "Self-paced, 3-1-3-1, 4-2-4-2" : "Self-paced, 3-1-2-1";
+  };
+
+  const getRestGuidelines = () => {
+    if (isExperienced) {
+      return phase.name === "Anatomical Adaptation" ? "1.5–3 min" : "3–5 min";
+    }
+    return phase.name === "Anatomical Adaptation" ? "2–3 min" : "3–4 min";
+  };
+
   return (
     <DragDropContext onDragEnd={onDragEnd}>
-      <div className="space-y-6">
-        <div className="bg-indigo-900 p-6 rounded-lg shadow-lg">
-          <h3 className="text-lg font-medium text-white mb-2">Phase Guidelines</h3>
-          <p className="text-indigo-200">Target {phase.setsReps} for most exercises in this phase.</p>
+      <div className="space-y-4">
+        <div className="bg-indigo-900 p-3 rounded-lg shadow-md">
+          <div className="flex justify-between items-center mb-2">
+            <h3 className="text-base font-medium text-white">Phase Guidelines</h3>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-indigo-200">Recreational</span>
+              <button
+                onClick={() => setIsExperienced(!isExperienced)}
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                  isExperienced ? 'bg-indigo-200' : 'bg-indigo-400'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    isExperienced ? 'translate-x-5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+              <span className="text-xs text-indigo-200">Experienced</span>
+            </div>
+          </div>
+          
+          <div className="space-y-1">
+            <p className="text-sm text-indigo-100">
+              <span className="text-indigo-300">Sets & Reps:</span> {phase.setsReps}
+            </p>
+            <p className="text-sm text-indigo-100">
+              <span className="text-indigo-300">Tempo:</span> {getTempoGuidelines()}
+            </p>
+            <p className="text-sm text-indigo-100">
+              <span className="text-indigo-300">Rest:</span> {getRestGuidelines()}
+            </p>
+            <p className="text-sm text-indigo-100 mt-2">
+              <span className="text-indigo-300">Focus:</span> {phase.focus.join(". ")}
+            </p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-[300px_1fr] gap-6">
-          <div className="bg-white p-6 rounded-lg shadow-lg border border-indigo-100">
-            <div className="mb-4">
+        <div className="grid grid-cols-[280px_1fr] gap-4">
+          <div className="bg-white p-4 rounded-lg shadow-md border border-indigo-100">
+            <div className="mb-2">
               <input
                 type="text"
                 placeholder="Search exercises..."
-                className="w-full p-3 border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all"
+                className="w-full p-2 text-sm border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
 
-            <div className="mb-4">
+            <div className="mb-2">
               <select
-                className="w-full p-3 border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all"
+                className="w-full p-2 text-sm border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all"
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
               >
@@ -180,7 +235,7 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
                 <div
                   {...provided.droppableProps}
                   ref={provided.innerRef}
-                  className="space-y-2 max-h-[600px] overflow-y-auto pr-2"
+                  className="space-y-1.5 max-h-[calc(100vh-280px)] overflow-y-auto pr-2"
                 >
                   {filteredExercises.map((exercise, index) => (
                     <Draggable
@@ -193,10 +248,11 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
                           ref={provided.innerRef}
                           {...provided.draggableProps}
                           {...provided.dragHandleProps}
-                          className="bg-white p-4 rounded-lg shadow-sm border-2 border-indigo-50 hover:border-indigo-300 transition-all cursor-grab active:cursor-grabbing"
+                          onClick={() => handleExerciseClick(exercise)}
+                          className="bg-white p-2 rounded-lg shadow-sm border border-indigo-50 hover:border-indigo-300 transition-all cursor-pointer"
                         >
-                          <div className="font-medium text-indigo-900">{exercise.name}</div>
-                          <div className="text-sm text-indigo-600">{exercise.category}</div>
+                          <div className="font-medium text-sm text-indigo-900">{exercise.name}</div>
+                          <div className="text-xs text-indigo-600">{exercise.category}</div>
                         </div>
                       )}
                     </Draggable>
@@ -207,20 +263,24 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
             </Droppable>
           </div>
 
-          <div className="grid grid-cols-2 gap-6">
-            <div className="bg-gradient-to-br from-purple-600 to-indigo-700 p-6 rounded-lg shadow-lg">
-              <h3 className="text-xl font-semibold mb-4 text-white">Workout A</h3>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="bg-gradient-to-br from-purple-600 to-indigo-700 p-4 rounded-lg shadow-md">
+              <h3 className="text-lg font-semibold mb-2 text-white">Workout A</h3>
               <Droppable droppableId="workoutA">
                 {(provided: DroppableProvided) => (
                   <div
                     {...provided.droppableProps}
                     ref={provided.innerRef}
-                    className="min-h-[400px] space-y-3 bg-white/10 p-4 rounded-lg"
+                    className="min-h-[calc(100vh-280px)] space-y-2 bg-white/10 p-3 rounded-lg"
                   >
                     {workoutA.exercises.map((exercise, index) => (
-                      <div key={index} className="bg-white p-4 rounded-lg shadow-md">
-                        <div className="font-medium text-indigo-900">{exercise.name}</div>
-                        <div className="text-sm text-indigo-600">{exercise.category}</div>
+                      <div 
+                        key={index} 
+                        className="bg-white p-2 rounded-lg shadow-sm cursor-pointer hover:bg-indigo-50 transition-colors"
+                        onClick={() => handleExerciseClick(exercise)}
+                      >
+                        <div className="font-medium text-sm text-indigo-900">{exercise.name}</div>
+                        <div className="text-xs text-indigo-600">{exercise.category}</div>
                       </div>
                     ))}
                     {provided.placeholder}
@@ -229,19 +289,23 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
               </Droppable>
             </div>
 
-            <div className="bg-gradient-to-br from-indigo-600 to-purple-700 p-6 rounded-lg shadow-lg">
-              <h3 className="text-xl font-semibold mb-4 text-white">Workout B</h3>
+            <div className="bg-gradient-to-br from-indigo-600 to-purple-700 p-4 rounded-lg shadow-md">
+              <h3 className="text-lg font-semibold mb-2 text-white">Workout B</h3>
               <Droppable droppableId="workoutB">
                 {(provided: DroppableProvided) => (
                   <div
                     {...provided.droppableProps}
                     ref={provided.innerRef}
-                    className="min-h-[400px] space-y-3 bg-white/10 p-4 rounded-lg"
+                    className="min-h-[calc(100vh-280px)] space-y-2 bg-white/10 p-3 rounded-lg"
                   >
                     {workoutB.exercises.map((exercise, index) => (
-                      <div key={index} className="bg-white p-4 rounded-lg shadow-md">
-                        <div className="font-medium text-indigo-900">{exercise.name}</div>
-                        <div className="text-sm text-indigo-600">{exercise.category}</div>
+                      <div 
+                        key={index} 
+                        className="bg-white p-2 rounded-lg shadow-sm cursor-pointer hover:bg-indigo-50 transition-colors"
+                        onClick={() => handleExerciseClick(exercise)}
+                      >
+                        <div className="font-medium text-sm text-indigo-900">{exercise.name}</div>
+                        <div className="text-xs text-indigo-600">{exercise.category}</div>
                       </div>
                     ))}
                     {provided.placeholder}
@@ -251,6 +315,16 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
             </div>
           </div>
         </div>
+
+        {selectedExercise && (
+          <VideoModal
+            isOpen={isVideoModalOpen}
+            onClose={() => setIsVideoModalOpen(false)}
+            videoUrl={selectedExercise.link}
+            exerciseName={selectedExercise.name}
+            category={selectedExercise.category}
+          />
+        )}
       </div>
     </DragDropContext>
   );

@@ -32,7 +32,8 @@ export default function Home() {
                   )
                 }
               >
-                {phase.name}
+                <div className="text-lg font-medium">{phase.name}</div>
+                <div className="text-sm opacity-75">{phase.duration}</div>
               </Tab>
             ))}
           </Tab.List>
@@ -45,31 +46,7 @@ export default function Home() {
                   'ring-white ring-opacity-60 ring-offset-2 ring-offset-blue-400 focus:outline-none focus:ring-2'
                 )}
               >
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <h3 className="text-lg font-medium text-gray-900">Duration</h3>
-                      <p className="text-gray-600">{phase.duration}</p>
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-medium text-gray-900">Sets & Reps</h3>
-                      <p className="text-gray-600">{phase.setsReps}</p>
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <h3 className="text-lg font-medium text-gray-900">Focus Areas</h3>
-                    <ul className="list-disc list-inside text-gray-600">
-                      {phase.focus.map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="mt-8">
-                  <WorkoutPlanner phase={phase} />
-                </div>
+                <WorkoutPlanner phase={phase} />
               </Tab.Panel>
             ))}
           </Tab.Panels>
