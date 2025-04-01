@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult, DroppableProvided, DraggableProvided } from '@hello-pangea/dnd';
-import { Exercise, Phase, WorkoutPlan } from '../types/workout';
+import { Exercise, Phase, Workout } from '../types/workout';
 import VideoModal from './VideoModal';
+import { ShareIcon, ChevronUpIcon, ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { classNames } from '../utils/classNames';
 
 interface WorkoutPlannerProps {
   phase: Phase;
+  workouts: Workout[];
+  onWorkoutsChange: (workouts: Workout[]) => void;
 }
 
 const exercises: Exercise[]  = [
@@ -108,14 +112,22 @@ const exercises: Exercise[]  = [
 
 const categories = ["All", "Mobility", "Press", "Pull", "Push", "Squat", "Hinge", "Rotary Stability", "Breathing"];
 
-export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
+export default function WorkoutPlanner({ phase, workouts, onWorkoutsChange }: WorkoutPlannerProps) {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
-  const [workoutA, setWorkoutA] = useState<WorkoutPlan>({ name: "Workout A", exercises: [] });
-  const [workoutB, setWorkoutB] = useState<WorkoutPlan>({ name: "Workout B", exercises: [] });
   const [isExperienced, setIsExperienced] = useState(false);
   const [selectedExercise, setSelectedExercise] = useState<Exercise | null>(null);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
+  const [expandedSections, setExpandedSections] = useState({
+    warmup: false,
+    a: false,
+    b: false,
+    c: false
+  });
+  
+  const isExpanded = (sectionKey: string) => {
+    return expandedSections[sectionKey as keyof typeof expandedSections];
+  };
 
   const filteredExercises = exercises.filter(exercise => {
     const matchesCategory = selectedCategory === "All" || exercise.category === selectedCategory;
@@ -131,20 +143,74 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
     const sourceId = source.droppableId;
     const destId = destination.droppableId;
 
-    if (sourceId === "exercises" && (destId === "workoutA" || destId === "workoutB")) {
+    if (destId.includes('Workout')) {
+      const sectionKey = destId.includes('Soft Tissue') || destId.includes('Breathing') 
+        ? 'warmup'
+        : destId.includes('A') ? 'a'
+        : destId.includes('B') ? 'b'
+        : 'c';
+      
+      setExpandedSections(prev => ({
+        ...prev,
+        [sectionKey]: true
+      }));
+    }
+
+    let newWorkouts = [...workouts];
+
+    if (sourceId === "exercises") {
       const exercise = filteredExercises[source.index];
-      if (destId === "workoutA") {
-        setWorkoutA(prev => ({
-          ...prev,
-          exercises: [...prev.exercises, exercise]
-        }));
-      } else {
-        setWorkoutB(prev => ({
-          ...prev,
-          exercises: [...prev.exercises, exercise]
-        }));
+      const [workoutId, zoneName] = destId.split(":");
+      
+      newWorkouts = workouts.map(workout => {
+        if (workout.name === workoutId) {
+          return {
+            ...workout,
+            zones: workout.zones.map(zone => 
+              zone.name === zoneName
+                ? { ...zone, exercises: [...zone.exercises, exercise] }
+                : zone
+            )
+          };
+        }
+        return workout;
+      });
+    } else if (sourceId !== destId) {
+      const [sourceWorkoutId, sourceZoneName] = sourceId.split(":");
+      const [destWorkoutId, destZoneName] = destId.split(":");
+      
+      const sourceWorkout = workouts.find(w => w.name === sourceWorkoutId);
+      const sourceZone = sourceWorkout?.zones.find(z => z.name === sourceZoneName);
+      const exercise = sourceZone?.exercises[source.index];
+      
+      if (exercise) {
+        newWorkouts = workouts.map(workout => {
+          if (workout.name === sourceWorkoutId) {
+            return {
+              ...workout,
+              zones: workout.zones.map(zone => 
+                zone.name === sourceZoneName
+                  ? { ...zone, exercises: zone.exercises.filter((_, idx) => idx !== source.index) }
+                  : zone
+              )
+            };
+          }
+          if (workout.name === destWorkoutId) {
+            return {
+              ...workout,
+              zones: workout.zones.map(zone =>
+                zone.name === destZoneName
+                  ? { ...zone, exercises: [...zone.exercises, exercise] }
+                  : zone
+              )
+            };
+          }
+          return workout;
+        });
       }
     }
+
+    onWorkoutsChange(newWorkouts);
   };
 
   const handleExerciseClick = (exercise: Exercise) => {
@@ -166,61 +232,286 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
     return phase.name === "Anatomical Adaptation" ? "2–3 min" : "3–4 min";
   };
 
+  const handlePrint = (workout: Workout) => {
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      const content = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>${workout.name} - Strength Training Plan</title>
+          <style>
+            @page { margin: 0.5in; }
+            body { 
+              font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+              line-height: 1.4;
+              color: #333;
+              margin: 0;
+              padding: 0;
+            }
+            .workout { max-width: 100%; }
+            .header {
+              border-bottom: 2px solid #000;
+              margin-bottom: 1rem;
+            }
+            .title {
+              font-size: 24px;
+              font-weight: bold;
+              margin: 0 0 0.5rem 0;
+            }
+            .header-grid {
+              display: grid;
+              grid-template-columns: repeat(3, 1fr);
+              gap: 0.5rem;
+              margin-bottom: 0.5rem;
+              font-size: 11px;
+            }
+            .header-item {
+              margin-bottom: 0.25rem;
+            }
+            .label {
+              font-weight: 600;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+            }
+            .value {
+              border-bottom: 1px solid #ccc;
+              padding: 2px 0;
+            }
+            .zone {
+              margin-bottom: 0.75rem;
+            }
+            .zone-header {
+              display: flex;
+              align-items: baseline;
+              border-bottom: 1px solid #666;
+              margin-bottom: 0.25rem;
+            }
+            .zone-title {
+              font-size: 14px;
+              font-weight: bold;
+              text-transform: uppercase;
+              letter-spacing: 0.5px;
+              margin: 0;
+            }
+            .zone-desc {
+              font-size: 10px;
+              color: #666;
+              margin-left: 8px;
+              font-style: italic;
+            }
+            .exercise-list {
+              margin: 0;
+              padding: 0;
+              list-style: none;
+            }
+            .exercise {
+              font-size: 12px;
+              margin: 0.125rem 0;
+              display: flex;
+              align-items: baseline;
+            }
+            .exercise-name {
+              font-weight: 500;
+            }
+            .exercise-category {
+              font-size: 10px;
+              color: #666;
+              margin-left: 6px;
+            }
+            .notes {
+              margin-top: 1rem;
+              padding-top: 0.5rem;
+              border-top: 1px solid #000;
+            }
+            .notes-title {
+              font-size: 12px;
+              font-weight: bold;
+              text-transform: uppercase;
+              margin-bottom: 0.25rem;
+            }
+            .notes-content {
+              font-size: 11px;
+              min-height: 4rem;
+              border-bottom: 1px solid #ccc;
+            }
+            .print-button { 
+              position: fixed; 
+              top: 1rem; 
+              right: 1rem;
+              background: #000;
+              color: white;
+              border: none;
+              padding: 0.5rem 1rem;
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              gap: 0.5rem;
+              font-family: inherit;
+              font-size: 14px;
+            }
+            .print-icon { width: 1.25rem; height: 1.25rem; }
+            @media print {
+              .print-button { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <button onclick="window.print()" class="print-button">
+            <svg class="print-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            Print Workout
+          </button>
+          
+          <div class="workout">
+            <div class="header">
+              <h1 class="title">${workout.name}</h1>
+              <div class="header-grid">
+                <div class="header-item">
+                  <div class="label">Athlete</div>
+                  <div class="value">_____________________</div>
+                </div>
+                <div class="header-item">
+                  <div class="label">Coach</div>
+                  <div class="value">_____________________</div>
+                </div>
+                <div class="header-item">
+                  <div class="label">Date</div>
+                  <div class="value">_____________________</div>
+                </div>
+                <div class="header-item">
+                  <div class="label">Phase</div>
+                  <div class="value">${phase.name}</div>
+                </div>
+                <div class="header-item">
+                  <div class="label">Sets & Reps</div>
+                  <div class="value">${phase.setsReps}</div>
+                </div>
+                <div class="header-item">
+                  <div class="label">Tempo</div>
+                  <div class="value">${getTempoGuidelines()}</div>
+                </div>
+              </div>
+            </div>
+
+            ${workout.zones.map(zone => `
+              <div class="zone">
+                <div class="zone-header">
+                  <div class="zone-title">${zone.name}</div>
+                  <div class="zone-desc">${zone.description}</div>
+                </div>
+                <ul class="exercise-list">
+                  ${zone.exercises.map(exercise => `
+                    <li class="exercise">
+                      <span class="exercise-name">${exercise.name}</span>
+                      <span class="exercise-category">(${exercise.category})</span>
+                    </li>
+                  `).join('')}
+                  ${zone.exercises.length === 0 ? `
+                    <li class="exercise">
+                      <span class="exercise-name">_____________________</span>
+                      <span class="exercise-category">(___________)</span>
+                    </li>
+                  ` : ''}
+                </ul>
+              </div>
+            `).join('')}
+
+            <div class="notes">
+              <div class="notes-title">Notes & Progress</div>
+              <div class="notes-content"></div>
+            </div>
+          </div>
+        </body>
+        </html>
+      `;
+      printWindow.document.write(content);
+      printWindow.document.close();
+    }
+  };
+
+  const handleDeleteExercise = (workoutId: string, zoneName: string, exerciseIndex: number) => {
+    const newWorkouts = workouts.map(workout => {
+      if (workout.name === workoutId) {
+        return {
+          ...workout,
+          zones: workout.zones.map(zone => 
+            zone.name === zoneName
+              ? { ...zone, exercises: zone.exercises.filter((_, idx) => idx !== exerciseIndex) }
+              : zone
+          )
+        };
+      }
+      return workout;
+    });
+    onWorkoutsChange(newWorkouts);
+  };
+
   return (
     <DragDropContext onDragEnd={onDragEnd}>
-      <div className="space-y-4">
-        <div className="bg-indigo-900 p-3 rounded-lg shadow-md">
-          <div className="flex justify-between items-center mb-2">
-            <h3 className="text-base font-medium text-white">Phase Guidelines</h3>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-indigo-200">Recreational</span>
-              <button
-                onClick={() => setIsExperienced(!isExperienced)}
-                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                  isExperienced ? 'bg-indigo-200' : 'bg-indigo-400'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    isExperienced ? 'translate-x-5' : 'translate-x-1'
+      <div className="space-y-6">
+        {/* Guidelines Panel */}
+        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+          <div className="bg-indigo-600 px-4 py-3">
+            <div className="flex justify-between items-center">
+              <h3 className="text-lg font-medium text-white">Phase Guidelines</h3>
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-indigo-100">Recreational</span>
+                <button
+                  onClick={() => setIsExperienced(!isExperienced)}
+                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                    isExperienced ? 'bg-indigo-400' : 'bg-indigo-800'
                   }`}
-                />
-              </button>
-              <span className="text-xs text-indigo-200">Experienced</span>
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      isExperienced ? 'translate-x-5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+                <span className="text-indigo-100">Experienced</span>
+              </div>
             </div>
           </div>
           
-          <div className="space-y-1">
-            <p className="text-sm text-indigo-100">
-              <span className="text-indigo-300">Sets & Reps:</span> {phase.setsReps}
-            </p>
-            <p className="text-sm text-indigo-100">
-              <span className="text-indigo-300">Tempo:</span> {getTempoGuidelines()}
-            </p>
-            <p className="text-sm text-indigo-100">
-              <span className="text-indigo-300">Rest:</span> {getRestGuidelines()}
-            </p>
-            <p className="text-sm text-indigo-100 mt-2">
-              <span className="text-indigo-300">Focus:</span> {phase.focus.join(". ")}
-            </p>
+          <div className="px-4 py-3 space-y-2 text-sm">
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <div className="font-medium text-gray-900">Sets & Reps</div>
+                <div className="text-gray-600">{phase.setsReps}</div>
+              </div>
+              <div>
+                <div className="font-medium text-gray-900">Tempo</div>
+                <div className="text-gray-600">{getTempoGuidelines()}</div>
+              </div>
+              <div>
+                <div className="font-medium text-gray-900">Rest</div>
+                <div className="text-gray-600">{getRestGuidelines()}</div>
+              </div>
+            </div>
+            <div>
+              <div className="font-medium text-gray-900">Focus</div>
+              <div className="text-gray-600">{phase.focus.join(". ")}</div>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-[280px_1fr] gap-4">
-          <div className="bg-white p-4 rounded-lg shadow-md border border-indigo-100">
-            <div className="mb-2">
+        {/* Main Content */}
+        <div className="grid grid-cols-[300px_1fr] gap-6">
+          {/* Exercise List */}
+          <div className="space-y-3 sticky top-6 self-start">
+            <div className="bg-white rounded-lg shadow-sm p-4">
               <input
                 type="text"
                 placeholder="Search exercises..."
-                className="w-full p-2 text-sm border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all"
+                className="w-full p-2 text-sm border border-gray-200 rounded-md focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 text-gray-900 placeholder-gray-500"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
-            </div>
 
-            <div className="mb-2">
               <select
-                className="w-full p-2 text-sm border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all"
+                className="w-full mt-3 p-2 text-sm border border-gray-200 rounded-md focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 text-gray-900"
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
               >
@@ -230,102 +521,249 @@ export default function WorkoutPlanner({ phase }: WorkoutPlannerProps) {
               </select>
             </div>
 
-            <Droppable droppableId="exercises">
-              {(provided: DroppableProvided) => (
-                <div
-                  {...provided.droppableProps}
-                  ref={provided.innerRef}
-                  className="space-y-1.5 max-h-[calc(100vh-280px)] overflow-y-auto pr-2"
-                >
-                  {filteredExercises.map((exercise, index) => (
-                    <Draggable
-                      key={exercise.name}
-                      draggableId={exercise.name}
-                      index={index}
+            <div className="bg-white rounded-lg shadow-sm p-4">
+              <Droppable droppableId="exercises">
+                {(provided: DroppableProvided) => (
+                  <div
+                    {...provided.droppableProps}
+                    ref={provided.innerRef}
+                    className="space-y-2 max-h-[calc(100vh-320px)] overflow-y-auto"
+                  >
+                    {filteredExercises.map((exercise, index) => (
+                      <Draggable
+                        key={exercise.name}
+                        draggableId={exercise.name}
+                        index={index}
+                      >
+                        {(provided: DraggableProvided) => (
+                          <div
+                            ref={provided.innerRef}
+                            {...provided.draggableProps}
+                            {...provided.dragHandleProps}
+                            onClick={() => handleExerciseClick(exercise)}
+                            className="p-2 rounded border border-gray-100 hover:border-indigo-200 hover:bg-indigo-50 transition-all cursor-pointer bg-white"
+                            style={provided.draggableProps.style || {}}
+                          >
+                            <div className="font-medium text-sm text-gray-900">{exercise.name}</div>
+                            <div className="text-xs text-indigo-600">{exercise.category}</div>
+                          </div>
+                        )}
+                      </Draggable>
+                    ))}
+                    {provided.placeholder}
+                  </div>
+                )}
+              </Droppable>
+            </div>
+          </div>
+
+          {/* Workouts */}
+          <div className="grid grid-cols-2 gap-6">
+            {workouts.map((workout) => (
+              <div key={workout.name} className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold text-gray-900">{workout.name}</h2>
+                  <button
+                    onClick={() => handlePrint(workout)}
+                    className="p-2 text-gray-400 hover:text-indigo-600 transition-colors"
+                    title="Share/Print Workout"
+                  >
+                    <ShareIcon className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+                  {/* Warmup Section */}
+                  <div className="border-b border-gray-100">
+                    <div 
+                      className="flex items-center justify-between p-3 bg-indigo-50 cursor-pointer"
+                      onClick={() => setExpandedSections(prev => ({ ...prev, warmup: !prev.warmup }))}
                     >
-                      {(provided: DraggableProvided) => (
-                        <div
-                          ref={provided.innerRef}
-                          {...provided.draggableProps}
-                          {...provided.dragHandleProps}
-                          onClick={() => handleExerciseClick(exercise)}
-                          className="bg-white p-2 rounded-lg shadow-sm border border-indigo-50 hover:border-indigo-300 transition-all cursor-pointer"
-                        >
-                          <div className="font-medium text-sm text-indigo-900">{exercise.name}</div>
-                          <div className="text-xs text-indigo-600">{exercise.category}</div>
+                      <h4 className="font-medium text-indigo-900">Warmup</h4>
+                      <button className="text-indigo-600">
+                        {isExpanded('warmup') ? (
+                          <ChevronUpIcon className="h-5 w-5" />
+                        ) : (
+                          <ChevronDownIcon className="h-5 w-5" />
+                        )}
+                      </button>
+                    </div>
+                    {isExpanded('warmup') && (
+                      <div className="p-3">
+                        {workout.zones.slice(0, 2).map((zone) => (
+                          <div key={`${workout.name}:${zone.name}`} className="mb-3 last:mb-0">
+                            <div className="mb-2">
+                              <h3 className="text-sm font-medium text-gray-900">{zone.name}</h3>
+                              <p className="text-xs text-gray-500">{zone.description}</p>
+                            </div>
+                            <Droppable droppableId={`${workout.name}:${zone.name}`}>
+                              {(provided: DroppableProvided) => (
+                                <div
+                                  {...provided.droppableProps}
+                                  ref={provided.innerRef}
+                                  className="min-h-[40px] p-2 bg-gray-50 rounded border border-gray-100"
+                                >
+                                  <div className="space-y-1">
+                                    {zone.exercises.map((exercise, index) => (
+                                      <Draggable
+                                        key={`${workout.name}:${zone.name}:${index}`}
+                                        draggableId={`${workout.name}:${zone.name}:${index}`}
+                                        index={index}
+                                      >
+                                        {(provided: DraggableProvided) => (
+                                          <div 
+                                            ref={provided.innerRef}
+                                            {...provided.draggableProps}
+                                            {...provided.dragHandleProps}
+                                            className="group p-2 bg-white rounded border border-gray-100 hover:border-indigo-200 relative"
+                                          >
+                                            <div 
+                                              className="cursor-pointer"
+                                              onClick={() => handleExerciseClick(exercise)}
+                                            >
+                                              <div className="text-sm font-medium text-gray-900">{exercise.name}</div>
+                                              <div className="text-xs text-indigo-600">{exercise.category}</div>
+                                            </div>
+                                            <button
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleDeleteExercise(workout.name, zone.name, index);
+                                              }}
+                                              className="absolute top-1 right-1 p-1 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                              title="Remove exercise"
+                                            >
+                                              <XMarkIcon className="h-4 w-4" />
+                                            </button>
+                                          </div>
+                                        )}
+                                      </Draggable>
+                                    ))}
+                                  </div>
+                                  {provided.placeholder}
+                                </div>
+                              )}
+                            </Droppable>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Main Sections */}
+                  {[
+                    { 
+                      title: "A. Fundamental & Corrective", 
+                      zones: workout.zones.slice(2, 4),
+                      key: "a"
+                    },
+                    { 
+                      title: "B. Push/Pull", 
+                      zones: workout.zones.slice(4, 6),
+                      key: "b"
+                    },
+                    { 
+                      title: "C. Core & Carry", 
+                      zones: workout.zones.slice(6, 8),
+                      key: "c"
+                    }
+                  ].map((section, idx) => (
+                    <div 
+                      key={section.title}
+                      className={classNames(
+                        'border-b border-gray-100',
+                        idx === 2 ? 'border-b-0' : ''
+                      )}
+                    >
+                      <div 
+                        className="flex items-center justify-between p-3 bg-indigo-50 cursor-pointer"
+                        onClick={() => setExpandedSections(prev => ({ ...prev, [section.key]: !prev[section.key as keyof typeof prev] }))}
+                      >
+                        <h4 className="font-medium text-indigo-900">{section.title}</h4>
+                        <button className="text-indigo-600">
+                          {isExpanded(section.key) ? (
+                            <ChevronUpIcon className="h-5 w-5" />
+                          ) : (
+                            <ChevronDownIcon className="h-5 w-5" />
+                          )}
+                        </button>
+                      </div>
+                      {isExpanded(section.key) && (
+                        <div className="p-3">
+                          {section.zones.map((zone) => (
+                            <div key={`${workout.name}:${zone.name}`} className="mb-3 last:mb-0">
+                              <div className="mb-2">
+                                <h3 className="text-sm font-medium text-gray-900">{zone.name}</h3>
+                                <p className="text-xs text-gray-500">{zone.description}</p>
+                              </div>
+                              <Droppable droppableId={`${workout.name}:${zone.name}`}>
+                                {(provided: DroppableProvided) => (
+                                  <div
+                                    {...provided.droppableProps}
+                                    ref={provided.innerRef}
+                                    className="min-h-[40px] p-2 bg-gray-50 rounded border border-gray-100"
+                                  >
+                                    <div className="space-y-1">
+                                      {zone.exercises.map((exercise, index) => (
+                                        <Draggable
+                                          key={`${workout.name}:${zone.name}:${index}`}
+                                          draggableId={`${workout.name}:${zone.name}:${index}`}
+                                          index={index}
+                                        >
+                                          {(provided: DraggableProvided) => (
+                                            <div 
+                                              ref={provided.innerRef}
+                                              {...provided.draggableProps}
+                                              {...provided.dragHandleProps}
+                                              className="group p-2 bg-white rounded border border-gray-100 hover:border-indigo-200 relative"
+                                            >
+                                              <div 
+                                                className="cursor-pointer"
+                                                onClick={() => handleExerciseClick(exercise)}
+                                              >
+                                                <div className="text-sm font-medium text-gray-900">{exercise.name}</div>
+                                                <div className="text-xs text-indigo-600">{exercise.category}</div>
+                                              </div>
+                                              <button
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleDeleteExercise(workout.name, zone.name, index);
+                                                }}
+                                                className="absolute top-1 right-1 p-1 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                title="Remove exercise"
+                                              >
+                                                <XMarkIcon className="h-4 w-4" />
+                                              </button>
+                                            </div>
+                                          )}
+                                        </Draggable>
+                                      ))}
+                                    </div>
+                                    {provided.placeholder}
+                                  </div>
+                                )}
+                              </Droppable>
+                            </div>
+                          ))}
                         </div>
                       )}
-                    </Draggable>
+                    </div>
                   ))}
-                  {provided.placeholder}
                 </div>
-              )}
-            </Droppable>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-gradient-to-br from-purple-600 to-indigo-700 p-4 rounded-lg shadow-md">
-              <h3 className="text-lg font-semibold mb-2 text-white">Workout A</h3>
-              <Droppable droppableId="workoutA">
-                {(provided: DroppableProvided) => (
-                  <div
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    className="min-h-[calc(100vh-280px)] space-y-2 bg-white/10 p-3 rounded-lg"
-                  >
-                    {workoutA.exercises.map((exercise, index) => (
-                      <div 
-                        key={index} 
-                        className="bg-white p-2 rounded-lg shadow-sm cursor-pointer hover:bg-indigo-50 transition-colors"
-                        onClick={() => handleExerciseClick(exercise)}
-                      >
-                        <div className="font-medium text-sm text-indigo-900">{exercise.name}</div>
-                        <div className="text-xs text-indigo-600">{exercise.category}</div>
-                      </div>
-                    ))}
-                    {provided.placeholder}
-                  </div>
-                )}
-              </Droppable>
-            </div>
-
-            <div className="bg-gradient-to-br from-indigo-600 to-purple-700 p-4 rounded-lg shadow-md">
-              <h3 className="text-lg font-semibold mb-2 text-white">Workout B</h3>
-              <Droppable droppableId="workoutB">
-                {(provided: DroppableProvided) => (
-                  <div
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    className="min-h-[calc(100vh-280px)] space-y-2 bg-white/10 p-3 rounded-lg"
-                  >
-                    {workoutB.exercises.map((exercise, index) => (
-                      <div 
-                        key={index} 
-                        className="bg-white p-2 rounded-lg shadow-sm cursor-pointer hover:bg-indigo-50 transition-colors"
-                        onClick={() => handleExerciseClick(exercise)}
-                      >
-                        <div className="font-medium text-sm text-indigo-900">{exercise.name}</div>
-                        <div className="text-xs text-indigo-600">{exercise.category}</div>
-                      </div>
-                    ))}
-                    {provided.placeholder}
-                  </div>
-                )}
-              </Droppable>
-            </div>
+              </div>
+            ))}
           </div>
         </div>
-
-        {selectedExercise && (
-          <VideoModal
-            isOpen={isVideoModalOpen}
-            onClose={() => setIsVideoModalOpen(false)}
-            videoUrl={selectedExercise.link}
-            exerciseName={selectedExercise.name}
-            category={selectedExercise.category}
-          />
-        )}
       </div>
+
+      {selectedExercise && (
+        <VideoModal
+          isOpen={isVideoModalOpen}
+          onClose={() => setIsVideoModalOpen(false)}
+          videoUrl={selectedExercise.link}
+          exerciseName={selectedExercise.name}
+          category={selectedExercise.category}
+        />
+      )}
     </DragDropContext>
   );
 } 

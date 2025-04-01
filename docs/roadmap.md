@@ -91,7 +91,7 @@ This program uses a **phased periodization model** to guide endurance athletes t
 
 | Phase            | Week 1     | Week 2    | Week 3 | Week 4 | Tempo Options     | Rest      |
 |------------------|------------|-----------|--------|--------|-------------------|-----------|
-| Base/Early Build | 2–3 × 8–10 | 3 × 8–10  | 3 × 10 | 4 × 8  | 3-1-3-1, 5-2-3-1  | 1.5–3 min |
+| Base/Early Build | 2–3 × 8–10 | 3 × 8–10  | 3 × 10 | 4 × 8  | Self Paced, 3-1-3-1, 5-2-3-1  | 1.5–3 min |
 | Mid-Late Build   | 3 × 6      | 3 × 6     | 4 × 4  | 4 × 4–5| 2-1-1-1           | 3–5 min   |
 
 ---

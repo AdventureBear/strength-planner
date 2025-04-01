@@ -14,6 +14,21 @@ export interface Exercise {
   isWarmup: boolean;
 }
 
+export interface WorkoutZone {
+  name: string;
+  description: string;
+  exercises: Exercise[];
+}
+
+export interface Workout {
+  name: string;
+  zones: WorkoutZone[];
+}
+
+export interface WorkoutState {
+  workouts: Workout[];
+}
+
 export interface WorkoutPlan {
   name: string;
   exercises: Exercise[];

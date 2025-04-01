@@ -4,53 +4,88 @@ import { useState } from 'react';
 import { phases } from './types/workout';
 import { Tab } from '@headlessui/react';
 import WorkoutPlanner from './components/WorkoutPlanner';
+import { WorkoutState } from './types/workout';
 
 function classNames(...classes: string[]) {
   return classes.filter(Boolean).join(' ');
 }
 
+const defaultZones = [
+  { name: "Soft Tissue", description: "Mobility and tissue preparation", exercises: [] },
+  { name: "Breathing", description: "Breathing and posture drills", exercises: [] },
+  { name: "A1 - Fundamental", description: "Main movement pattern (e.g., Squat, Hinge)", exercises: [] },
+  { name: "A2 - Corrective", description: "Stability and corrective exercises", exercises: [] },
+  { name: "B1 - Push/Pull", description: "Primary push or pull movement", exercises: [] },
+  { name: "B2 - Variation", description: "Secondary push/pull variation", exercises: [] },
+  { name: "C1 - Core", description: "Core stability work", exercises: [] },
+  { name: "C2 - Carry", description: "Loaded carries and challenges", exercises: [] },
+];
+
 export default function Home() {
   const [selectedPhase, setSelectedPhase] = useState(0);
+  const [workoutsByPhase, setWorkoutsByPhase] = useState<Record<number, WorkoutState>>({
+    0: {
+      workouts: [
+        { name: "Workout A", zones: JSON.parse(JSON.stringify(defaultZones)) },
+        { name: "Workout B", zones: JSON.parse(JSON.stringify(defaultZones)) },
+      ]
+    }
+  });
+
+  const handleWorkoutsChange = (phaseIndex: number, newWorkouts: WorkoutState['workouts']) => {
+    setWorkoutsByPhase(prev => ({
+      ...prev,
+      [phaseIndex]: { workouts: newWorkouts }
+    }));
+  };
 
   return (
-    <main className="min-h-screen p-8 bg-gray-50">
-      <h1 className="text-4xl font-bold text-gray-900 mb-8">Strength Training Planner</h1>
-      
-      <div className="w-full px-2 sm:px-0">
-        <Tab.Group selectedIndex={selectedPhase} onChange={setSelectedPhase}>
-          <Tab.List className="flex space-x-1 rounded-xl bg-blue-900/20 p-1">
-            {phases.map((phase) => (
-              <Tab
-                key={phase.name}
-                className={({ selected }) =>
-                  classNames(
-                    'w-full rounded-lg py-2.5 text-sm font-medium leading-5',
-                    'ring-white ring-opacity-60 ring-offset-2 ring-offset-blue-400 focus:outline-none focus:ring-2',
-                    selected
-                      ? 'bg-white shadow text-blue-700'
-                      : 'text-blue-100 hover:bg-white/[0.12] hover:text-white'
-                  )
-                }
-              >
-                <div className="text-lg font-medium">{phase.name}</div>
-                <div className="text-sm opacity-75">{phase.duration}</div>
-              </Tab>
-            ))}
-          </Tab.List>
-          <Tab.Panels className="mt-2">
-            {phases.map((phase, idx) => (
-              <Tab.Panel
-                key={idx}
-                className={classNames(
-                  'rounded-xl bg-white p-3',
-                  'ring-white ring-opacity-60 ring-offset-2 ring-offset-blue-400 focus:outline-none focus:ring-2'
-                )}
-              >
-                <WorkoutPlanner phase={phase} />
-              </Tab.Panel>
-            ))}
-          </Tab.Panels>
-        </Tab.Group>
+    <main className="min-h-screen bg-gray-100">
+      <div className="max-w-7xl mx-auto px-4 py-6">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-gray-900">Strength Training Planner</h1>
+        </div>
+        
+        <div className="w-full">
+          <Tab.Group selectedIndex={selectedPhase} onChange={setSelectedPhase}>
+            <Tab.List className="flex bg-white rounded-lg shadow-sm mb-6 p-1">
+              {phases.map((phase) => (
+                <Tab
+                  key={phase.name}
+                  className={({ selected }) =>
+                    classNames(
+                      'w-full py-3 px-4 text-sm transition-colors rounded-md',
+                      'focus:outline-none',
+                      selected
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                    )
+                  }
+                >
+                  <div className="text-base font-bold">{phase.name}</div>
+                  <div className="text-sm opacity-75">{phase.duration}</div>
+                </Tab>
+              ))}
+            </Tab.List>
+            <Tab.Panels>
+              {phases.map((phase, idx) => (
+                <Tab.Panel
+                  key={idx}
+                  className="focus:outline-none"
+                >
+                  <WorkoutPlanner 
+                    phase={phase} 
+                    workouts={workoutsByPhase[idx]?.workouts || [
+                      { name: "Workout A", zones: JSON.parse(JSON.stringify(defaultZones)) },
+                      { name: "Workout B", zones: JSON.parse(JSON.stringify(defaultZones)) },
+                    ]}
+                    onWorkoutsChange={(newWorkouts) => handleWorkoutsChange(idx, newWorkouts)}
+                  />
+                </Tab.Panel>
+              ))}
+            </Tab.Panels>
+          </Tab.Group>
+        </div>
       </div>
     </main>
   );
